@@ -1,6 +1,8 @@
 package com.spearswap;
 
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.minecraft.client.MinecraftClient;
@@ -16,6 +18,14 @@ public class SpearSwapClient implements ClientModInitializer {
     private static KeyBinding toggleKey;
     public static boolean enabled = true;
 
+    private static void toggle(MinecraftClient client) {
+        enabled = !enabled;
+        if (client.player != null) {
+            client.player.sendMessage(
+                    Text.literal("Spear Swap: " + (enabled ? "ON" : "OFF")), false);
+        }
+    }
+
     @Override
     public void onInitializeClient() {
         toggleKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
@@ -24,11 +34,16 @@ public class SpearSwapClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.player == null) return;
             while (toggleKey.wasPressed()) {
-                enabled = !enabled;
-                client.player.sendMessage(
-                        Text.literal("Spear Swap: " + (enabled ? "ON" : "OFF")), true);
+                toggle(client);
             }
         });
+
+        // Touch/phone ke liye: chat mein /spearswap
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) ->
+                dispatcher.register(ClientCommandManager.literal("spearswap").executes(ctx -> {
+                    toggle(MinecraftClient.getInstance());
+                    return 1;
+                })));
     }
 
     private static boolean isSpear(ItemStack s) {
@@ -40,7 +55,6 @@ public class SpearSwapClient implements ClientModInitializer {
         return p.getItemCooldownManager().getCooldownProgress(s, 0f);
     }
 
-    // Mixin se har left click (attack) par chalta hai
     public static void swapToBestSpear(MinecraftClient client) {
         ClientPlayerEntity player = client.player;
         if (player == null || client.interactionManager == null) return;
@@ -77,4 +91,4 @@ public class SpearSwapClient implements ClientModInitializer {
         }
         player.sendMessage(Text.literal("Spear Swap -> slot " + best), true);
     }
-        }
+            }
