@@ -14,38 +14,21 @@ import org.lwjgl.glfw.GLFW;
 
 public class SpearSwapClient implements ClientModInitializer {
     private static KeyBinding toggleKey;
-    private static boolean enabled = true;
-    private static boolean wasAttackDown = false;
+    public static boolean enabled = true;
 
     @Override
     public void onInitializeClient() {
         toggleKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-                "key.spearswap.toggle", GLFW.GLFW_KEY_L, KeyBinding.Category.MISC));
+                "key.spearswap.toggle", GLFW.GLFW_KEY_X, KeyBinding.Category.MISC));
 
-        ClientTickEvents.START_CLIENT_TICK.register(client -> {
-            ClientPlayerEntity player = client.player;
-            if (player == null || client.interactionManager == null) return;
-
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (client.player == null) return;
             while (toggleKey.wasPressed()) {
-                if (isShiftDown(client)) {
-                    enabled = !enabled;
-                    player.sendMessage(Text.literal("Spear Swap: " + (enabled ? "ON" : "OFF")), true);
-                }
+                enabled = !enabled;
+                client.player.sendMessage(
+                        Text.literal("Spear Swap: " + (enabled ? "ON" : "OFF")), true);
             }
-
-            boolean down = client.options.attackKey.isPressed();
-            boolean justPressed = down && !wasAttackDown;
-            wasAttackDown = down;
-
-            if (!enabled || !justPressed || client.currentScreen != null) return;
-            swapToBestSpear(client, player);
         });
-    }
-
-    private static boolean isShiftDown(MinecraftClient client) {
-        long h = client.getWindow().getHandle();
-        return GLFW.glfwGetKey(h, GLFW.GLFW_KEY_LEFT_SHIFT) == GLFW.GLFW_PRESS
-                || GLFW.glfwGetKey(h, GLFW.GLFW_KEY_RIGHT_SHIFT) == GLFW.GLFW_PRESS;
     }
 
     private static boolean isSpear(ItemStack s) {
@@ -57,19 +40,20 @@ public class SpearSwapClient implements ClientModInitializer {
         return p.getItemCooldownManager().getCooldownProgress(s, 0f);
     }
 
-    private static void swapToBestSpear(MinecraftClient client, ClientPlayerEntity player) {
+    // Mixin se har left click (attack) par chalta hai
+    public static void swapToBestSpear(MinecraftClient client) {
+        ClientPlayerEntity player = client.player;
+        if (player == null || client.interactionManager == null) return;
+        if (client.currentScreen != null) return;
+
         var inv = player.getInventory();
         int cur = inv.getSelectedSlot();
-
-        int bestSlot = -1;
-        float bestCd = Float.MAX_VALUE;
-
         ItemStack curStack = inv.getStack(cur);
-        if (isSpear(curStack)) {
-            bestSlot = cur;
-            bestCd = cooldown(player, curStack);
-        }
+        boolean curIsSpear = isSpear(curStack);
+        float curCd = curIsSpear ? cooldown(player, curStack) : Float.MAX_VALUE;
 
+        int best = -1;
+        float bestCd = Float.MAX_VALUE;
         for (int i = 0; i < 36; i++) {
             if (i == cur) continue;
             ItemStack s = inv.getStack(i);
@@ -77,18 +61,20 @@ public class SpearSwapClient implements ClientModInitializer {
             float cd = cooldown(player, s);
             if (cd < bestCd) {
                 bestCd = cd;
-                bestSlot = i;
+                best = i;
             }
         }
 
-        if (bestSlot == -1 || bestSlot == cur) return;
+        if (best == -1) return;
+        if (curIsSpear && curCd < bestCd) return;
 
-        if (bestSlot < 9) {
-            inv.setSelectedSlot(bestSlot);
+        if (best < 9) {
+            inv.setSelectedSlot(best);
         } else {
             client.interactionManager.clickSlot(
                     player.playerScreenHandler.syncId,
-                    bestSlot, cur, SlotActionType.SWAP, player);
+                    best, cur, SlotActionType.SWAP, player);
         }
+        player.sendMessage(Text.literal("Spear Swap -> slot " + best), true);
     }
-            }
+        }
